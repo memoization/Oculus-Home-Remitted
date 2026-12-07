@@ -369,6 +369,13 @@ void UI::Create()
     glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
     glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE);
 
+    // Launched from the startup logon
+    if (startHidden)
+    {
+        glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+        windowClosed = true;
+    }
+
     window = glfwCreateWindow(UIConsts.WindowWidth, UIConsts.WindowHeight, "Oculus Home Remitted", NULL, NULL);
     if (!window)
     {
@@ -700,7 +707,7 @@ void UI::DoWorlds()
             const worlds::WorldCardInfo& uw = worldList[sel];
             ImGui::Spacing();
 
-            ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.0f, 0.0f, 0.0f, 0.5f));
+            ImGui::PushStyleColor(ImGuiCol_ChildBg, UIConsts.SidebarFill);
             ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 8.0f);
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 10.0f));
 
@@ -1407,9 +1414,8 @@ void UI::DoImports()
 
 void UI::DoSettings()
 {
-    ImVec2 avail = ImGui::GetContentRegionAvail();
-
-    // On page open, load the saved achievement index and refresh the app-library count
+    ImVec2 settingsPaneWidth = iScale.Vec2(600, 0);
+    ImVec2 settingsRegionWidth = iScale.Vec2(640, 552);
 
     ImGui::Dummy(iScale.Vec2(0, 25));
 
@@ -1417,217 +1423,129 @@ void UI::DoSettings()
     ImGui::Text("Settings");
     ImGui::PopFont();
 
-    ImGui::Dummy(iScale.Vec2(0, 25));
+    ImGui::Dummy(iScale.Vec2(0, 18));
 
-    float colGap = iScale.F(24);
-
-    // Game group
-    ImGui::BeginGroup();
-    ImGui::PushFont(fontHeader);
-    ImGui::Text("Game");
-    ImGui::PopFont();
-    ImGui::Dummy(iScale.Vec2(0, 4));
-
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, UIConsts.SourceListFill);
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, UIConsts.SidebarFill);
+    ImGui::PushStyleColor(ImGuiCol_Border, UIConsts.SidebarFill);
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, iScale.F(8));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, iScale.Vec2(8, 8));
-    ImGui::BeginChild("##paneG", iScale.Vec2(400, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
+    ImGui::BeginChild("##settingsPane", settingsRegionWidth, ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
 
-    for (int t = 0; t < gameSettings.size(); t++)
-    {
-        auto toggle = gameSettings[t];
-
-        bool val = toggle.get();
-        ImGui::PushID(toggle.name.c_str());
-        ImGui::SetWindowFontScale(UIConsts.CheckboxScale);
-
-        pushedStyles = PushCheckboxStyle();
-        ImGui::Checkbox(("##" + toggle.id).c_str(), &val);
-        ImGui::PopStyleColor(pushedStyles);
-
-        ImGui::SetWindowFontScale(1);
-        ImGui::SameLine();
-        auto cursorPos = ImGui::GetCursorPos();
-
-        ImGui::SetCursorPosY(cursorPos.y - iScale.F(6));
-        ImGui::Text(toggle.name.c_str());
-
-        ImGui::SetWindowFontScale(0.8f);
-        ImGui::SetCursorPos(ImVec2(cursorPos.x, cursorPos.y + iScale.F(17)));
-        ImGui::PushStyleColor(ImGuiCol_Text, UIConsts.SubText);
-        ImGui::TextWrapped(toggle.desc.c_str());
-        ImGui::PopID();
-        ImGui::PopStyleColor();
-        ImGui::SetWindowFontScale(1);
-
-        if (toggle.get() != val)
-        {
-            toggle.set(val);
-        }
-        ImGui::Dummy(iScale.Vec2(0, 10));
-    }
-
-    ImGui::EndChild();
     ImGui::PopStyleVar(2);
-    ImGui::PopStyleColor();
-    ImGui::EndGroup();
+    ImGui::PopStyleColor(2);
 
-    float gameAnchorPoint = ImGui::GetCursorPosY();
-
-    ImGui::SameLine(0.0f, colGap);
-
-    // Dev tools
-    ImGui::BeginGroup();
-    ImGui::PushFont(fontHeader);
-    ImGui::Text("Develop Tools");
-    ImGui::PopFont();
-    ImGui::Dummy(iScale.Vec2(0, 4));
-
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, UIConsts.SourceListFill);
-    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, iScale.F(8));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, iScale.Vec2(8, 8));
-    ImGui::BeginChild("##paneDev", iScale.Vec2(400, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
-
-    for (int t = 0; t < devSettings.size(); t++)
+    for (int c = 0; c < settingCategories.size(); c++)
     {
-        auto toggle = devSettings[t];
+        auto settingsCategory = settingCategories[c];
 
-        bool val = toggle.get();
-        ImGui::PushID(toggle.name.c_str());
-        ImGui::SetWindowFontScale(UIConsts.CheckboxScale);
+        ImGui::BeginGroup();
+        ImGui::PushFont(fontHeader);
+        ImGui::Text(settingsCategory.title.c_str());
+        ImGui::PopFont();
+        ImGui::Dummy(iScale.Vec2(0, 4));
 
-        pushedStyles = PushCheckboxStyle();
-        ImGui::Checkbox(("##" + toggle.id).c_str(), &val);
-        ImGui::PopStyleColor(pushedStyles);
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, UIConsts.SourceListFill);
+        ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, iScale.F(8));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, iScale.Vec2(8, 8));
+        ImGui::BeginChild(settingsCategory.id.c_str(), settingsPaneWidth, ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
 
-        ImGui::SetWindowFontScale(1);
-        ImGui::SameLine();
-        auto cursorPos = ImGui::GetCursorPos();
-
-        ImGui::SetCursorPosY(cursorPos.y - iScale.F(6));
-        ImGui::Text(toggle.name.c_str());
-
-        ImGui::SetWindowFontScale(0.8f);
-        ImGui::SetCursorPos(ImVec2(cursorPos.x, cursorPos.y + iScale.F(17)));
-        ImGui::PushStyleColor(ImGuiCol_Text, UIConsts.SubText);
-        ImGui::TextWrapped(toggle.desc.c_str());
-        ImGui::PopID();
-        ImGui::PopStyleColor();
-        ImGui::SetWindowFontScale(1);
-
-        if (toggle.get() != val)
+        for (int t = 0; t < settingsCategory.items.size(); t++)
         {
-            toggle.set(val);
-        }
-        ImGui::Dummy(iScale.Vec2(0, 10));
-    }
+            auto toggle = settingsCategory.items[t];
 
-    ImGui::SetWindowFontScale(0.8f);
-    ImGui::TextWrapped("Capture tools should only be used for recording an online session of Oculus Home. Enabling any develop tools will disable offline features. Home should be launched through the old Oculus Client dashboard to go online.");
-    ImGui::SetWindowFontScale(1);
+            bool val = toggle.get();
+            ImGui::PushID(toggle.name.c_str());
+            ImGui::SetWindowFontScale(UIConsts.CheckboxScale);
 
-    ImGui::EndChild();
-    ImGui::PopStyleVar(2);
-    ImGui::PopStyleColor();
-    ImGui::EndGroup();
-
-
-    ImGui::SetCursorPosY(gameAnchorPoint);
-
-    // Launch behavior
-    ImGui::BeginGroup();
-    ImGui::PushFont(fontHeader);
-    ImGui::Text("Launch Behavior");
-    ImGui::PopFont();
-    ImGui::Dummy(iScale.Vec2(0, 4));
-
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, UIConsts.SourceListFill);
-    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, iScale.F(8));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, iScale.Vec2(8, 8));
-    ImGui::BeginChild("##paneLaunch", iScale.Vec2(400, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
-
-    for (int t = 0; t < launchBehaviorSettings.size(); t++)
-    {
-        auto toggle = launchBehaviorSettings[t];
-
-        bool val = toggle.get();
-        ImGui::PushID(toggle.name.c_str());
-        ImGui::SetWindowFontScale(UIConsts.CheckboxScale);
-
-        pushedStyles = PushCheckboxStyle();
-        ImGui::Checkbox(("##" + toggle.id).c_str(), &val);
-        ImGui::PopStyleColor(pushedStyles);
-
-        ImGui::SetWindowFontScale(1);
-        ImGui::SameLine();
-        auto cursorPos = ImGui::GetCursorPos();
-
-        ImGui::SetCursorPosY(cursorPos.y - iScale.F(6));
-        ImGui::Text(toggle.name.c_str());
-
-        ImGui::SetWindowFontScale(0.8f);
-        ImGui::SetCursorPos(ImVec2(cursorPos.x, cursorPos.y + iScale.F(17)));
-        ImGui::PushStyleColor(ImGuiCol_Text, UIConsts.SubText);
-        ImGui::TextWrapped(toggle.desc.c_str());
-        ImGui::PopID();
-        ImGui::PopStyleColor();
-        ImGui::SetWindowFontScale(1);
-
-        if (toggle.get() != val)
-        {
-            toggle.set(val);
-        }
-
-        if (val && toggle.id == "autoLaunchEnabled")
-        {
-            pushedStyles = PushButtonStyleLiteGrey();
-            if (ImGui::Button("-", iScale.Vec2(30, 30)) && autoLaunchGracePeriodS > 0)
-            {
-                autoLaunchGracePeriodS -= 0.5f;
-                prefs.SetPref("autoLaunchGracePeriodS", "wrapper", autoLaunchGracePeriodS);
-            }
-            ImGui::PopStyleColor(pushedStyles);
-            ImGui::SameLine();
-            ImGui::Text("%.1fs", autoLaunchGracePeriodS);
-
-            ImGui::SameLine();
-            pushedStyles = PushButtonStyleLiteGrey();
-            if (ImGui::Button("+", iScale.Vec2(30, 30)))
-            {
-                autoLaunchGracePeriodS += 0.5f;
-                prefs.SetPref("autoLaunchGracePeriodS", "wrapper", autoLaunchGracePeriodS);
-            }
+            pushedStyles = PushCheckboxStyle();
+            ImGui::Checkbox(("##" + toggle.id).c_str(), &val);
             ImGui::PopStyleColor(pushedStyles);
 
+            ImGui::SetWindowFontScale(1);
             ImGui::SameLine();
-            ImGui::Text("Auto Launch Delay");
-        }
-        ImGui::Dummy(iScale.Vec2(0, 10));
-    }
+            auto cursorPos = ImGui::GetCursorPos();
 
-    if (launchWithRevive)
-    {
-        pushedStyles = PushButtonStyleLiteGrey();
-        if (ImGui::Button("Set Revive Injector", iScale.Vec2(180, 36)))
-        {
-            DoSetRevive();
-        }
-        ImGui::PopStyleColor(pushedStyles);
+            ImGui::SetCursorPosY(cursorPos.y - iScale.F(6));
+            ImGui::Text(toggle.name.c_str());
 
-        if (reviveInjectorPath.empty())
-        {
-            ImGui::SameLine();
-            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + iScale.F(2));
-            ImGui::PushStyleColor(ImGuiCol_Text, UIConsts.WarnText);
-            ImGui::TextWrapped("Revive injector not set!");
+            ImGui::SetWindowFontScale(0.8f);
+            ImGui::SetCursorPos(ImVec2(cursorPos.x, cursorPos.y + iScale.F(17)));
+            ImGui::PushStyleColor(ImGuiCol_Text, UIConsts.SubText);
+            ImGui::TextWrapped(toggle.desc.c_str());
+            ImGui::PopID();
             ImGui::PopStyleColor();
+            ImGui::SetWindowFontScale(1);
+
+            if (toggle.get() != val)
+            {
+                toggle.set(val);
+            }
+
+            if (val && toggle.id == "autoLaunchEnabled")
+            {
+                ImGui::Dummy(iScale.Vec2(0, 8));
+                pushedStyles = PushButtonStyleLiteGrey();
+                if (ImGui::Button("-", iScale.Vec2(30, 30)) && autoLaunchGracePeriodS > 0)
+                {
+                    autoLaunchGracePeriodS -= 0.5f;
+                    prefs.SetPref("autoLaunchGracePeriodS", "wrapper", autoLaunchGracePeriodS);
+                }
+                ImGui::PopStyleColor(pushedStyles);
+                ImGui::SameLine();
+                ImGui::Text("%.1fs", autoLaunchGracePeriodS);
+
+                ImGui::SameLine();
+                pushedStyles = PushButtonStyleLiteGrey();
+                if (ImGui::Button("+", iScale.Vec2(30, 30)))
+                {
+                    autoLaunchGracePeriodS += 0.5f;
+                    prefs.SetPref("autoLaunchGracePeriodS", "wrapper", autoLaunchGracePeriodS);
+                }
+                ImGui::PopStyleColor(pushedStyles);
+
+                ImGui::SameLine();
+                ImGui::Text("Auto Launch Delay");
+            }
+
+            if (settingsCategory.items.size() > 1)
+            {
+                ImGui::Dummy(iScale.Vec2(0, 10));
+            }
         }
+
+        if (settingsCategory.id == "##paneLaunch" && launchWithRevive)
+        {
+            pushedStyles = PushButtonStyleLiteGrey();
+            if (ImGui::Button("Set Revive Injector", iScale.Vec2(180, 36)))
+            {
+                DoSetRevive();
+            }
+            ImGui::PopStyleColor(pushedStyles);
+
+            if (reviveInjectorPath.empty())
+            {
+                ImGui::SameLine();
+                ImGui::SetCursorPosY(ImGui::GetCursorPosY() + iScale.F(2));
+                ImGui::PushStyleColor(ImGuiCol_Text, UIConsts.WarnText);
+                ImGui::TextWrapped("Revive injector not set!");
+                ImGui::PopStyleColor();
+            }
+        }
+
+        if (settingsCategory.id == "##paneDev")
+        {
+            ImGui::SetWindowFontScale(0.8f);
+            ImGui::TextWrapped("Capture tools should only be used for recording an online session of Oculus Home. Enabling any develop tools will disable offline features. Home should be launched through the old Oculus Client dashboard to go online.");
+            ImGui::SetWindowFontScale(1);
+        }
+
+        ImGui::EndChild();
+        ImGui::PopStyleVar(2);
+        ImGui::PopStyleColor();
+        ImGui::EndGroup();
     }
 
     ImGui::EndChild();
-    ImGui::PopStyleVar(2);
-    ImGui::PopStyleColor();
-    ImGui::EndGroup();
 }
 
 // Re-scan the default CoreData location and the user's added libraries into store\apps\apps-library.json
@@ -3086,17 +3004,6 @@ void UI::Run()
             }
         },
         {
-            "loadRandomHome",
-            "Load into Random Home",
-            "Start into a randomly picked home.",
-            [&]() { return loadRandomHome; },
-            [&](bool v)
-            {
-                prefs.SetPref("loadRandomHome", "", v);
-                loadRandomHome = v;
-            }
-        },
-        {
             "launchWithRevive",
             "Launch with Revive",
             "Launch Oculus Home via the tool using the Revive SteamVR layer.",
@@ -3169,6 +3076,59 @@ void UI::Run()
                 prefs.SetPref("rewardMode", "", v);
                 rewardMode = v;
             }
+        },
+        {
+            "loadRandomHome",
+            "Load into Random Home",
+            "Start into a randomly picked home.",
+            [&]() { return loadRandomHome; },
+            [&](bool v)
+            {
+                prefs.SetPref("loadRandomHome", "", v);
+                loadRandomHome = v;
+            }
+        }
+    };
+
+    toolSettings =
+    {
+        {
+            "openWithLogon",
+            "Open at Startup",
+            "Launch Oculus Home Remitted at startup.",
+            [&]() { return openAtStartup; },
+            [&](bool v)
+            {
+                if (prefs.SetStartupShortcut(v))
+                {
+                    prefs.SetPref("openAtStartup", "wrapper", v);
+                    openAtStartup = v;
+                };
+            }
+        }
+    };
+
+    settingCategories =
+    {
+        {
+            "Oculus Home",
+            "##paneOC",
+            gameSettings
+        },
+        {
+            "Tool Options",
+            "##paneTool",
+            toolSettings
+        },
+        {
+            "Launch Behavior",
+            "##paneLaunch",
+            launchBehaviorSettings
+        },
+        {
+            "Development",
+            "##paneDev",
+            devSettings
         }
     };
 
