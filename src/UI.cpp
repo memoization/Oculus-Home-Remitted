@@ -351,6 +351,7 @@ void UI::LoadPreferences()
     autoLaunchEnabled = prefs.GetPrefBool("autoLaunchEnabled", "wrapper", false);
     launchWithRevive = prefs.GetPrefBool("launchWithRevive", "wrapper", false);
     loadSteamVRApps = prefs.GetPrefBool("loadSteamVRApps", "wrapper", false);
+    openAtStartup = prefs.GetPrefBool("openAtStartup", "wrapper", false);
     loadRandomHome = prefs.GetPrefBool("loadRandomHome", "", false);
     rewardMode = prefs.GetPrefBool("rewardMode", "", false);
 
