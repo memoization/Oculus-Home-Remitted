@@ -138,6 +138,13 @@ struct SettingsToggle
     std::function<void(bool)> set;
 };
 
+struct SettingsCategory
+{
+    std::string title;
+    std::string id;
+    std::vector<SettingsToggle> items;
+};
+
 // One selectable Screen-Sources row: a stable handle id & the display label. Both the Monitors and Apps columns build a vector of these from the enumerated sources.
 struct SourceRowVM
 {
@@ -188,6 +195,7 @@ struct UI
 
     std::atomic<bool> keepAlive;
     std::atomic<bool> inactive;
+    bool startHidden = false; // Start while hidden in the system tray
     int pushedStyles = 0;
     std::string profileName = "Player";
     std::string profileImagePath; // abs path to the user's profile.png (from prefs), "" means default
@@ -201,12 +209,16 @@ struct UI
     bool autoLaunchEnabled = false;
     bool loadSteamVRApps = false;
     bool rewardMode = false;
+    bool openAtStartup = false;
     float autoLaunchGracePeriodS = 10.0f;
     const char* appVersion = "0.0.0";
 
     std::vector<SettingsToggle> launchBehaviorSettings;
     std::vector<SettingsToggle> devSettings;
     std::vector<SettingsToggle> gameSettings;
+    std::vector<SettingsToggle> toolSettings;
+
+    std::vector<SettingsCategory> settingCategories;
 
     // "Changes have been saved!" toast above Launch Home. Flashes up when preferences.json is written to
     unsigned lastSavedTick = 0;

@@ -7,6 +7,7 @@
 #include <shlguid.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <string.h>
 #include <time.h>
 #include <thread>
 #include "HomeLogger.h"
@@ -62,6 +63,16 @@ int main(int argc, char* argv[])
 
     homeLogger.open("remitted.log");
     homeLogger.flush();
+
+    // The logon startup shortcut launches with -startupLaunch
+    for (int i = 1; i < argc; ++i)
+    {
+        if (_stricmp(argv[i], "-startupLaunch") == 0)
+        {
+            ui.startHidden = true;
+            break;
+        }
+    }
 
     // Create the app window
     ui.Create();
