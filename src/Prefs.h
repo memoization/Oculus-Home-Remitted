@@ -42,6 +42,8 @@ public:
     std::vector<std::string> GetOculusLibraryPaths();
     void SetOculusLibraryPaths(const std::vector<std::string>& paths);
 
+    bool SetStartupShortcut(bool enabled);
+
     // Writes the full settings schema if preferences.json does not yet exist
     void SeedDefaultsIfMissing();
 

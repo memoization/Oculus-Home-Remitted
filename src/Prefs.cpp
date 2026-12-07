@@ -6,6 +6,8 @@
 #include <sstream>
 #include <filesystem>
 #include "json11.hpp"
+#include <shobjidl.h>
+#include <ShlGuid.h>
 
 Prefs prefs;
 
@@ -330,6 +332,71 @@ Prefs::SetCaptureFlags Prefs::GetCaptureFlags()
     };
 
     return flags;
+}
+
+static HRESULT createShortcut(LPCWSTR workingDir, LPCWSTR exePath, LPCWSTR shorcutPath, LPCWSTR description)
+{
+    HRESULT hres;
+    IShellLink* psl;
+    hres = CoCreateInstance(CLSID_ShellLink, NULL, CLSCTX_INPROC_SERVER, IID_IShellLink, (LPVOID*)&psl);
+    if (SUCCEEDED(hres))
+    {
+        IPersistFile* ppf;
+        psl->SetPath(exePath);
+        psl->SetDescription(description);
+        psl->SetWorkingDirectory(workingDir);
+        psl->SetArguments(L"-startupLaunch");
+        hres = psl->QueryInterface(IID_IPersistFile, (LPVOID*)&ppf);
+        if (SUCCEEDED(hres))
+        {
+            hres = ppf->Save(shorcutPath, TRUE);
+            ppf->Release();
+        }
+        psl->Release();
+    }
+    return hres;
+}
+
+// Create the user startup shortcut
+bool Prefs::SetStartupShortcut(bool enabled)
+{
+    wchar_t appDataPath[MAX_PATH] = {};
+    DWORD appDataLen = GetEnvironmentVariableW(L"APPDATA", appDataPath, MAX_PATH);
+    if (appDataLen == 0 || appDataLen >= MAX_PATH)
+    {
+        return false;
+    }
+
+    std::wstring linkPath = std::wstring(appDataPath) + L"\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\HomeRemitted.lnk";
+
+    if (!enabled)
+    {
+        BOOL deleted = DeleteFileW(linkPath.c_str());
+        return deleted != FALSE || GetLastError() == ERROR_FILE_NOT_FOUND;
+    }
+
+    wchar_t exePath[MAX_PATH] = {};
+    if (GetModuleFileNameW(nullptr, exePath, MAX_PATH) == 0)
+    {
+        return false;
+    }
+
+    std::wstring workingDir(exePath);
+    size_t slash = workingDir.find_last_of(L"\\/");
+    if (slash != std::wstring::npos)
+    {
+        workingDir.resize(slash);
+    }
+
+    HRESULT initHr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    HRESULT hr = createShortcut(workingDir.c_str(), exePath, linkPath.c_str(), L"Oculus Home Remitted");
+
+    if (initHr == S_OK || initHr == S_FALSE)
+    {
+        CoUninitialize();
+    }
+
+    return SUCCEEDED(hr);
 }
 
 void Prefs::SeedDefaultsIfMissing()
