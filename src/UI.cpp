@@ -1489,7 +1489,7 @@ void UI::DoSettings()
 
             if (val && toggle.id == "autoLaunchEnabled")
             {
-                ImGui::Dummy(iScale.Vec2(0, 8));
+                ImGui::Dummy(iScale.Vec2(0, 10));
                 pushedStyles = PushButtonStyleLiteGrey();
                 if (ImGui::Button("-", iScale.Vec2(30, 30)) && autoLaunchGracePeriodS > 0)
                 {
@@ -1513,7 +1513,7 @@ void UI::DoSettings()
                 ImGui::Text("Auto Launch Delay");
             }
 
-            if (settingsCategory.items.size() > 1)
+            if (settingsCategory.items.size() > 1 && t < (settingsCategory.items.size() - 1))
             {
                 ImGui::Dummy(iScale.Vec2(0, 10));
             }
@@ -1521,6 +1521,7 @@ void UI::DoSettings()
 
         if (settingsCategory.id == "##paneLaunch" && launchWithRevive)
         {
+            ImGui::Dummy(iScale.Vec2(0, 10));
             pushedStyles = PushButtonStyleLiteGrey();
             if (ImGui::Button("Set Revive Injector", iScale.Vec2(180, 36)))
             {
