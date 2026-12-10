@@ -576,6 +576,8 @@ static std::string WorldLabel(const worlds::WorldCardInfo& info)
 
 void UI::DoWorlds()
 {
+    ImVec2 origin = ImGui::GetCursorPos();
+    ImVec2 avail = ImGui::GetContentRegionAvail();
     ImGui::Dummy(iScale.Vec2(0, 25));
 
     // Re-scan the folders on (re)open so an in-VR create/rename/screenshot or a hand edit is reflected
@@ -608,8 +610,7 @@ void UI::DoWorlds()
                 
         reloadWorldsOnOpen = false;
     }
-
-    ImVec2 avail = ImGui::GetContentRegionAvail();
+    
     float railWidth = iScale.F(210);
     float gap = iScale.F(16);
     float mainWidth = avail.x - railWidth - gap;
@@ -625,8 +626,9 @@ void UI::DoWorlds()
     std::string worldName = hasWorlds ? WorldLabel(worldList[sel]) : "No Homes Available";
     int objectCount = hasWorlds ? worldList[sel].objectCount : 0;
 
+    ImVec2 worldMainAvailRegion = ImGui::GetContentRegionAvail();
     // Main column: selected-world title, object count, and footer buttons
-    ImGui::BeginChild("##worldMain", ImVec2(mainWidth, avail.y), false);
+    ImGui::BeginChild("##worldMain", ImVec2(mainWidth, worldMainAvailRegion.y), false);
     {
         float cursorY = ImGui::GetCursorPosY();
 
@@ -659,7 +661,7 @@ void UI::DoWorlds()
 
             ImGui::SameLine();
 
-            ImGui::SetNextItemWidth(avail.x - railWidth - iScale.F(100));
+            ImGui::SetNextItemWidth(worldMainAvailRegion.x - railWidth - iScale.F(100));
             pushedStyles = PushTextInputStyle();
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, iScale.Vec2(6, 5));
             if (ImGui::InputText("##worldNameField", &env.pendingNewWorldName))
@@ -754,13 +756,13 @@ void UI::DoWorlds()
         // Return status text from the last import or export
         if (!homeTransferMsg.empty())
         {
-            ImGui::SetCursorPosY(avail.y - iScale.F(150));
+            ImGui::SetCursorPosY(worldMainAvailRegion.y - iScale.F(150));
             ImGui::PushStyleColor(ImGuiCol_Text, homeTransferOk ? UIConsts.SuccessText : UIConsts.ErrorText);
             CenteredText(homeTransferMsg, true);
             ImGui::PopStyleColor();
         }
 
-        ImGui::SetCursorPosY(avail.y - iScale.F(120));
+        ImGui::SetCursorPosY(worldMainAvailRegion.y - iScale.F(120));
         ImGui::SetCursorPosX(startX);
 
         pushedStyles = PushButtonStyleGrey();
@@ -782,7 +784,7 @@ void UI::DoWorlds()
         if (!hasWorlds) ImGui::EndDisabled();
 
         // Footer second row
-        ImGui::SetCursorPosY(avail.y - iScale.F(75));
+        ImGui::SetCursorPosY(worldMainAvailRegion.y - iScale.F(75));
 
         float colW = ImGui::GetWindowSize().x;
         float pairStartX = (colW - (btnW + btnGap + btnW) - iScale.F(UIConsts.PageContentPadding - (UIConsts.ContentWindowPaddingX / 2))) * 0.5f;
@@ -827,17 +829,20 @@ void UI::DoWorlds()
     }
     ImGui::EndChild();
 
-    ImGui::SameLine(0.0f, gap);
+    ImGui::SetCursorPos(ImVec2(origin.x + avail.x - railWidth, origin.y));
 
     float railPadX = 12.0f; // definable left/right padding of the cards inside the rail background
     ImGui::PushStyleColor(ImGuiCol_ChildBg, UIConsts.SidebarFill); // same color as the left nav
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, iScale.Vec2(0, 26));
-    ImGui::BeginChild("##worldRail", ImVec2(railWidth, avail.y), false);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, iScale.Vec2(0, 8));
+    ImGui::BeginChild("##worldRail", ImVec2(railWidth, avail.y), ImGuiChildFlags_AlwaysUseWindowPadding);
     {
         auto [fallback, fallbackW, fallbackH] = texLoader.GetPng("images/world-default.png");
         float pad = iScale.F(railPadX);
         float cardW = ImGui::GetContentRegionAvail().x - pad * 2.0f;
         float cardH = iScale.F(90);
+
+        ImGui::Dummy(iScale.Vec2(0, 16));
+
         for (int i = 0; i < (int)worldList.size(); ++i)
         {
             const worlds::WorldCardInfo& info = worldList[i];
@@ -1415,8 +1420,10 @@ void UI::DoImports()
 
 void UI::DoSettings()
 {
-    ImVec2 settingsPaneWidth = iScale.Vec2(600, 0);
-    ImVec2 settingsRegionWidth = iScale.Vec2(640, 552);
+    // Capture the content region before the title so the panel can span the full height.
+    ImVec2 origin = ImGui::GetCursorPos();
+    ImVec2 fullAvail = ImGui::GetContentRegionAvail();
+    float panelWidth = iScale.F(600);
 
     ImGui::Dummy(iScale.Vec2(0, 25));
 
@@ -1426,29 +1433,27 @@ void UI::DoSettings()
 
     ImGui::Dummy(iScale.Vec2(0, 18));
 
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, UIConsts.SidebarFill);
-    ImGui::PushStyleColor(ImGuiCol_Border, UIConsts.SidebarFill);
-    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, iScale.F(8));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, iScale.Vec2(8, 8));
-    ImGui::BeginChild("##settingsPane", settingsRegionWidth, ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
+    ImGui::SetCursorPos(ImVec2(origin.x + fullAvail.x - panelWidth, origin.y));
 
-    ImGui::PopStyleVar(2);
-    ImGui::PopStyleColor(2);
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, UIConsts.SidebarFill);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, iScale.Vec2(8, 8));
+    ImGui::BeginChild("##settingsPane", ImVec2(panelWidth, fullAvail.y), ImGuiChildFlags_AlwaysUseWindowPadding);
+
+    ImGui::Dummy(iScale.Vec2(0, 16));
 
     for (int c = 0; c < settingCategories.size(); c++)
     {
         auto settingsCategory = settingCategories[c];
 
-        ImGui::BeginGroup();
         ImGui::PushFont(fontHeader);
         ImGui::Text(settingsCategory.title.c_str());
         ImGui::PopFont();
         ImGui::Dummy(iScale.Vec2(0, 4));
 
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, UIConsts.SourceListFill);
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, UIConsts.WorldCardFill);
         ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, iScale.F(8));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, iScale.Vec2(8, 8));
-        ImGui::BeginChild(settingsCategory.id.c_str(), settingsPaneWidth, ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
+        ImGui::BeginChild(settingsCategory.id.c_str(), ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
 
         for (int t = 0; t < settingsCategory.items.size(); t++)
         {
@@ -1543,10 +1548,13 @@ void UI::DoSettings()
         ImGui::EndChild();
         ImGui::PopStyleVar(2);
         ImGui::PopStyleColor();
-        ImGui::EndGroup();
+
+        ImGui::Dummy(iScale.Vec2(0, 16)); // spacing between categories
     }
 
     ImGui::EndChild();
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor();
 }
 
 // Re-scan the default CoreData location and the user's added libraries into store\apps\apps-library.json
