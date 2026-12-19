@@ -28,6 +28,19 @@
 
 int main(int argc, char* argv[])
 {
+    for (int i = 1; i < argc; ++i)
+    {
+        if (_stricmp(argv[i], "-startupLaunch") == 0)
+        {
+            ui.startHidden = true;
+        }
+
+        if (_stricmp(argv[i], "-startHome") == 0)
+        {
+            ui.startHome = true;
+        }
+    }
+
     // Find the current executable path
     char exePath[MAX_PATH];
     DWORD len = GetModuleFileNameA(NULL, exePath, MAX_PATH);
@@ -51,28 +64,28 @@ int main(int argc, char* argv[])
     HANDLE programMutex = CreateMutex(NULL, TRUE, namedMutex);
     if (ERROR_ALREADY_EXISTS == GetLastError())
     {
-        // Restore window minimized / background
-        if (!ui.BringForeground(true))
+        if (ui.startHome) // Any existing tool process, force close
         {
-            ui.Create();
-            MessageBox(glfwGetWin32Window(ui.window), L"This app is already running!", L"Error", MB_OK);
+            if (!ui.ExitOldProcess())
+            {
+                return 0;
+            }
         }
-        
-        return 0;
+        else
+        {
+            // Restore window minimized / background
+            if (!ui.BringForeground(true))
+            {
+                ui.Create();
+                MessageBox(glfwGetWin32Window(ui.window), L"This app is already running!", L"Error", MB_OK);
+            }
+
+            return 0;
+        }
     }
 
     homeLogger.open("remitted.log");
     homeLogger.flush();
-
-    // The logon startup shortcut launches with -startupLaunch
-    for (int i = 1; i < argc; ++i)
-    {
-        if (_stricmp(argv[i], "-startupLaunch") == 0)
-        {
-            ui.startHidden = true;
-            break;
-        }
-    }
 
     // Create the app window
     ui.Create();

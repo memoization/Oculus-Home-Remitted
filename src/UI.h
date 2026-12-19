@@ -192,10 +192,12 @@ struct UI
     void ImportHomeFromFile(); // pick a .ochome and extract it into store\worlds
     void RebuildAppsLibrary(); // re-scan library roots into store\apps-library.json, refreshes appsFoundCount
     bool BrowseForFolder(std::string& outPath); // shell folder picker, true if the user chose a folder
+    bool ExitOldProcess();
 
     std::atomic<bool> keepAlive;
     std::atomic<bool> inactive;
     bool startHidden = false; // Start while hidden in the system tray
+    bool startHome = false; // Start home at init
     int pushedStyles = 0;
     std::string profileName = "Player";
     std::string profileImagePath; // abs path to the user's profile.png (from prefs), "" means default
