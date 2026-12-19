@@ -1619,6 +1619,26 @@ bool UI::BrowseForFolder(std::string& outPath)
     return ok;
 }
 
+bool UI::ExitOldProcess()
+{
+    HWND hwnd = FindWindow(NULL, L"Oculus Home Remitted");
+    if (hwnd)
+    {
+        DWORD processId = 0;
+        GetWindowThreadProcessId(hwnd, &processId);
+
+        HANDLE hProcess = OpenProcess(PROCESS_TERMINATE, FALSE, processId);
+        if (hProcess)
+        {
+            TerminateProcess(hProcess, 0);
+            CloseHandle(hProcess);
+            return true;
+        }
+    }
+
+    return false;
+}
+
 // Generic list column for screens, apps, objects. Use as a scrollable list panel driven by the enumerated sources
 void UI::SourceColumn(const char* title, int kind, const std::vector<SourceRowVM>& items, ImVec2 size, int entryTextWidth)
 {
@@ -3141,6 +3161,12 @@ void UI::Run()
             devSettings
         }
     };
+
+    // Begin home launch
+    if (ui.startHome)
+    {
+        g_launchHandler.DoLaunchHome();
+    }
 
     // Interface loop
     while (ui.keepAlive.load())
