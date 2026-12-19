@@ -1,89 +1,154 @@
 #include "Probe.h"
 #include "BackendLogger.h"
+#include "MinHook.h"
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#include <winioctl.h>
 
 #include <string>
-#include <vector>
-#include <filesystem>
 
-// Point the Avatar SDK's asset cache folder to the local avatar assets in the store location.
+// Point libovravatar's asset cache at the store\avatar-assets folder
 //
-// Newer libovravatar / LibOVRPlatform binaries only loads from its local cache at GetTempPath()\Oculus\Avatars
-// The SDK checks that cache by file id from the spec, or from a node-to-file resolve
-//
-// store\avatar-assets already holds exactly all the <fileId>.tex / <fileId>.mesh files, so instead of
-// copying 1GB+ into the temp cache, make the cache directory a junction to the "avatar-assets" store.
-
+// The Avatar SDK builds its cache dir once at load, from GetTempPath() then "Oculus\Avatars", and reads each asset there by file id.
+// Hook the Win32 path calls and rewrite any path that runs through "Oculus\Avatars" to "store\avatar-assets"
 namespace home2backend {
 
-    // Create a directory junction at link pointing to target.
-    static bool CreateJunction(const std::wstring& link, const std::wstring& target)
-    {
-        if (!CreateDirectoryW(link.c_str(), nullptr) && GetLastError() != ERROR_ALREADY_EXISTS) return false;
+    // Absolute store\avatar-assets with no trailing slash
+    static std::wstring GRedirDirW;
 
-        HANDLE h = CreateFileW(link.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS, nullptr);
-        if (h == INVALID_HANDLE_VALUE)
+    typedef HANDLE (WINAPI* CreateFileWFn)(LPCWSTR, DWORD, DWORD, LPSECURITY_ATTRIBUTES, DWORD, DWORD, HANDLE);
+    typedef DWORD  (WINAPI* GetFileAttrWFn)(LPCWSTR);
+    typedef BOOL   (WINAPI* GetFileAttrExWFn)(LPCWSTR, GET_FILEEX_INFO_LEVELS, LPVOID);
+    typedef HANDLE (WINAPI* FindFirstExWFn)(LPCWSTR, FINDEX_INFO_LEVELS, LPVOID, FINDEX_SEARCH_OPS, LPVOID, DWORD);
+    typedef BOOL   (WINAPI* CreateDirWFn)(LPCWSTR, LPSECURITY_ATTRIBUTES);
+
+    static CreateFileWFn    GOrigCreateFileW = nullptr;
+    static GetFileAttrWFn   GOrigGetFileAttrW = nullptr;
+    static GetFileAttrExWFn GOrigGetFileAttrExW = nullptr;
+    static FindFirstExWFn   GOrigFindFirstExW = nullptr;
+    static CreateDirWFn     GOrigCreateDirW = nullptr;
+
+    static volatile long GRedirLogged = 0;
+
+    static wchar_t LowerW(wchar_t c)
+    {
+        if (c >= L'A' && c <= L'Z') return static_cast<wchar_t>(c - L'A' + L'a');
+        return c;
+    }
+
+    // Search for the "Oculus\Avatars" segment
+    static size_t FindCacheSeg(const wchar_t* path)
+    {
+        static const wchar_t seg[] = L"oculus\\avatars";
+        const size_t segLen = (sizeof(seg) / sizeof(wchar_t)) - 1;
+
+        if (!path) return std::wstring::npos;
+        size_t len = wcslen(path);
+        if (len < segLen) return std::wstring::npos;
+
+        for (size_t i = 0; i + segLen <= len; ++i)
         {
+            size_t j = 0;
+            for (; j < segLen; ++j)
+            {
+                if (LowerW(path[i + j]) != seg[j]) break;
+            }
+            if (j == segLen) return i;
+        }
+        return std::wstring::npos;
+    }
+
+    // If path runs through "Oculus\Avatars", rebuild it under the store keeping the tail
+    // The tail is "\<leaf>" for a file or empty for the cache dir itself
+    static bool RewriteCachePath(const wchar_t* path, std::wstring& out)
+    {
+        if (GRedirDirW.empty()) return false;
+
+        size_t at = FindCacheSeg(path);
+        if (at == std::wstring::npos) return false;
+
+        const size_t segLen = 14; // length of "Oculus\Avatars"
+        out = GRedirDirW;
+        out += (path + at + segLen);
+        return true;
+    }
+
+    static HANDLE WINAPI HookCreateFileW(LPCWSTR name, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES sa, DWORD disp, DWORD flags, HANDLE tmpl)
+    {
+        // Skip any calls to write
+        bool writing = (access & (GENERIC_WRITE | FILE_APPEND_DATA)) != 0;
+
+        std::wstring r;
+        if (!writing && RewriteCachePath(name, r))
+        {
+            if (InterlockedIncrement(&GRedirLogged) <= 12)
+            {
+                LogLine(std::string("avatarcache: CreateFileW") + " redirected to " + NarrowUtf8(r));
+            }
+
+            return GOrigCreateFileW(r.c_str(), access, share, sa, disp, flags, tmpl);
+        }
+        return GOrigCreateFileW(name, access, share, sa, disp, flags, tmpl);
+    }
+
+    static DWORD WINAPI HookGetFileAttributesW(LPCWSTR name)
+    {
+        std::wstring r;
+        if (RewriteCachePath(name, r)) return GOrigGetFileAttrW(r.c_str());
+        return GOrigGetFileAttrW(name);
+    }
+
+    static BOOL WINAPI HookGetFileAttributesExW(LPCWSTR name, GET_FILEEX_INFO_LEVELS level, LPVOID info)
+    {
+        std::wstring r;
+        if (RewriteCachePath(name, r)) return GOrigGetFileAttrExW(r.c_str(), level, info);
+        return GOrigGetFileAttrExW(name, level, info);
+    }
+
+    static HANDLE WINAPI HookFindFirstFileExW(LPCWSTR name, FINDEX_INFO_LEVELS level, LPVOID data, FINDEX_SEARCH_OPS op, LPVOID filter, DWORD flags)
+    {
+        std::wstring r;
+        if (RewriteCachePath(name, r)) return GOrigFindFirstExW(r.c_str(), level, data, op, filter, flags);
+        return GOrigFindFirstExW(name, level, data, op, filter, flags);
+    }
+
+    static BOOL WINAPI HookCreateDirectoryW(LPCWSTR name, LPSECURITY_ATTRIBUTES sa)
+    {
+        // Send the SDK's cache dir creation at the store
+        std::wstring r;
+        if (RewriteCachePath(name, r)) return GOrigCreateDirW(r.c_str(), sa);
+        return GOrigCreateDirW(name, sa);
+    }
+
+    static bool HookExport(HMODULE mod, const char* name, void* detour, void** orig)
+    {
+        void* target = reinterpret_cast<void*>(GetProcAddress(mod, name));
+        if (!target)
+        {
+            LogLine(std::string("avatarcache: export not found, ") + name);
             return false;
         }
 
-        std::wstring subst = L"\\??\\" + target;// the "substitute" (NT) name
-        const std::wstring& print = target;// the display name
-
-        size_t substBytes = subst.size() * sizeof(wchar_t);
-        size_t printBytes = print.size() * sizeof(wchar_t);
-
-        // Noted layout: ReparseTag(4) ReparseDataLength(2) Reserved(2) | SubstOff(2) SubstLen(2) PrintOff(2) PrintLen(2) | PathBuffer
-        const size_t kHeader = 8;
-        const size_t kMountInfo = 8;
-        size_t pathBytes = substBytes + sizeof(wchar_t) + printBytes + sizeof(wchar_t);
-        size_t total = kHeader + kMountInfo + pathBytes;
-
-        std::vector<BYTE> buf(total, 0);
-        BYTE* p = buf.data();
-        *reinterpret_cast<DWORD*>(p + 0) = IO_REPARSE_TAG_MOUNT_POINT;
-        *reinterpret_cast<WORD*>(p + 4) = static_cast<WORD>(kMountInfo + pathBytes); // ReparseDataLength?
-        WORD substOff = 0;
-        WORD substLen = static_cast<WORD>(substBytes);
-        WORD printOff = static_cast<WORD>(substBytes + sizeof(wchar_t));
-        WORD printLen = static_cast<WORD>(printBytes);
-        *reinterpret_cast<WORD*>(p + 8) = substOff;
-        *reinterpret_cast<WORD*>(p + 10) = substLen;
-        *reinterpret_cast<WORD*>(p + 12) = printOff;
-        *reinterpret_cast<WORD*>(p + 14) = printLen;
-        BYTE* pathBuf = p + 16;
-        memcpy(pathBuf + substOff, subst.c_str(), substBytes + sizeof(wchar_t));
-        memcpy(pathBuf + printOff, print.c_str(), printBytes + sizeof(wchar_t));
-
-        DWORD ret = 0;
-        BOOL ok = DeviceIoControl(h, FSCTL_SET_REPARSE_POINT, buf.data(), static_cast<DWORD>(total), nullptr, 0, &ret, nullptr);
-        CloseHandle(h);
-        
-        if (!ok)
+        if (MH_CreateHook(target, detour, orig) != MH_OK || MH_EnableHook(target) != MH_OK)
         {
-            RemoveDirectoryW(link.c_str());
+            LogLine(std::string("avatarcache: hook failed, ") + name);
             return false;
         }
         return true;
     }
 
-    void EnsureAvatarCacheJunction(const std::wstring& assetsDir)
+    void InstallAvatarCacheRedirect(const std::wstring& assetsDir)
     {
-        namespace fs = std::filesystem;
-        std::error_code ec;
-
-        // Absolute target
+        // Resolve to an absolute path with no trailing slash so a rebuilt path is cleaner
         wchar_t absBuf[MAX_PATH] = { 0 };
         if (GetFullPathNameW(assetsDir.c_str(), MAX_PATH, absBuf, nullptr) == 0)
         {
-            LogLine("avatarcache: could not resolve avatar-assets path, cache junction skipped");
+            LogLine("avatarcache: could not resolve avatar-assets path, cache redirect skipped");
             return;
         }
+
         std::wstring target(absBuf);
-        while (!target.empty() && (target.back() == L'\\' || target.back() == L'/')) 
+        while (!target.empty() && (target.back() == L'\\' || target.back() == L'/'))
         {
             target.pop_back();
         }
@@ -91,50 +156,30 @@ namespace home2backend {
         DWORD ta = GetFileAttributesW(target.c_str());
         if (ta == INVALID_FILE_ATTRIBUTES || !(ta & FILE_ATTRIBUTE_DIRECTORY))
         {
-            LogLine("avatarcache: store\\avatar-assets missing at " + NarrowUtf8(target) + ", cache junction skipped");
+            LogLine("avatarcache: store\\avatar-assets missing at " + NarrowUtf8(target) + ", cache redirect skipped");
             return;
         }
 
-        // Target cache path: "GetTempPath()\Oculus\Avatars"
-        wchar_t tmp[MAX_PATH] = { 0 };
-        if (GetTempPathW(MAX_PATH, tmp) == 0)
+        GRedirDirW = target;
+
+        // Hook the file layer the SDK's reads pass through.
+        // kernelbase holds the real implementations that kernel32 and the api-set forwarders resolve to
+        HMODULE kb = GetModuleHandleW(L"kernelbase.dll");
+        if (!kb) kb = GetModuleHandleW(L"kernel32.dll");
+        if (!kb)
         {
-            LogLine("avatarcache: GetTempPath failed, cache junction skipped");
+            LogLine("avatarcache: kernelbase/kernel32 not found, cache redirect skipped");
             return;
         }
-        std::wstring oculusDir = std::wstring(tmp) + L"Oculus";
-        std::wstring cache = oculusDir + L"\\Avatars";
-        CreateDirectoryW(oculusDir.c_str(), nullptr); // ensure the parent exists
 
-        DWORD attr = GetFileAttributesW(cache.c_str());
-        if (attr != INVALID_FILE_ATTRIBUTES && (attr & FILE_ATTRIBUTE_REPARSE_POINT))
-        {
-            // Already a reparse point. Drop it and recreate so it always tracks the current store of this session.
-            // RemoveDirectoryW deletes only the junction, never the target's contents.
-            RemoveDirectoryW(cache.c_str());
-        }
-        else if (attr != INVALID_FILE_ATTRIBUTES)
-        {
-            // Preserve an existing directory aside once, otherwise remove it, so the junction can take its place.
-            std::wstring bak = cache + L".orig";
-            if (GetFileAttributesW(bak.c_str()) == INVALID_FILE_ATTRIBUTES && MoveFileExW(cache.c_str(), bak.c_str(), 0))
-            {
-                LogLine("avatarcache: moved existing SDK Avatars cache aside to Avatars.orig");
-            }
-            else
-            {
-                fs::remove_all(fs::path(cache), ec); // fallback: clear junction
-            }
-        }
+        int pass = 0;
+        pass += HookExport(kb, "CreateFileW", reinterpret_cast<void*>(&HookCreateFileW), reinterpret_cast<void**>(&GOrigCreateFileW)) ? 1 : 0;
+        pass += HookExport(kb, "GetFileAttributesW", reinterpret_cast<void*>(&HookGetFileAttributesW), reinterpret_cast<void**>(&GOrigGetFileAttrW)) ? 1 : 0;
+        pass += HookExport(kb, "GetFileAttributesExW", reinterpret_cast<void*>(&HookGetFileAttributesExW), reinterpret_cast<void**>(&GOrigGetFileAttrExW)) ? 1 : 0;
+        pass += HookExport(kb, "FindFirstFileExW", reinterpret_cast<void*>(&HookFindFirstFileExW), reinterpret_cast<void**>(&GOrigFindFirstExW)) ? 1 : 0;
+        pass += HookExport(kb, "CreateDirectoryW", reinterpret_cast<void*>(&HookCreateDirectoryW), reinterpret_cast<void**>(&GOrigCreateDirW)) ? 1 : 0;
 
-        if (CreateJunction(cache, target))
-        {
-            LogLine("avatarcache: cache junction ready, " + NarrowUtf8(cache) + " -> " + NarrowUtf8(target));
-        }  
-        else
-        {
-            LogLine("avatarcache: Failed to create cache junction (err " + std::to_string(GetLastError()) + "), avatar assets may not load");
-        }
+        LogLine("avatarcache: file layer redirect armed, Oculus\\Avatars reads now resolve to " + NarrowUtf8(target) + " (" + std::to_string(pass) + " of 5 hooks)");
     }
 
 }

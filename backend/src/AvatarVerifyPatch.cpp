@@ -16,8 +16,7 @@
 // forces its X509_verify_cert to return success, so the handshake completes and libcurl's own
 // post-handshake SSL_get_verify_result check also passes.
 //
-// libovravatar.dll lives in the Oculus runtime, outside the Home install, so a fixed RVA would rot on a
-// runtime update. Instead the target is found at run time by a byte signature, ASLR immune and
+// libovravatar.dll target is found at run time by a byte signature, ASLR immune and
 // re-derivable if a rebuild shifts it. The signature was taken from X509_verify_cert's prologue, which
 // build_chain reaches, and the chkstk call's rel32 is wildcarded since it can move with the load base.
 //

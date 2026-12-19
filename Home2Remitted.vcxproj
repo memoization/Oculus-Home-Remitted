@@ -246,6 +246,8 @@
       <RuntimeDll Condition="'$(Configuration)' == 'Debug'" Include="$(ProjectDir)dependencies\cpr\debug\bin\libcurl-d.dll" />
       <RuntimeDll Condition="'$(Configuration)' == 'Debug'" Include="$(ProjectDir)dependencies\cpr\debug\bin\zlibd1.dll" />
       <RuntimeDll Condition="'$(Configuration)' == 'Debug'" Include="$(ProjectDir)dependencies\openvr\lib\openvr_api.dll" />
+      <RuntimeDll Include="$(ProjectDir)dependencies\ovr\libovravatar.dll" />
+      <RuntimeDll Include="$(ProjectDir)dependencies\ovr\OvrAvatarAssets.zip" />
     </ItemGroup>
     <Copy SourceFiles="@(RuntimeDll)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
     <ItemGroup>

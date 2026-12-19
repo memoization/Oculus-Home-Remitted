@@ -77,6 +77,74 @@ static std::wstring SelfDirectory()
     return (slash == std::wstring::npos) ? std::wstring(L".") : full.substr(0, slash);
 }
 
+// Redirect Home's library load of "libovravatar" to the known-working binary shipped with the tool
+typedef HMODULE (WINAPI* LoadLibraryExAFn)(LPCSTR, HANDLE, DWORD);
+static LoadLibraryExAFn GOrigLoadLibraryExA = nullptr;
+
+// Returns true when the path's final component is libovravatar.dll
+static bool IsLibovravatarPath(const std::wstring& path)
+{
+    size_t slash = path.find_last_of(L"\\/");
+    std::wstring base = (slash == std::wstring::npos) ? path : path.substr(slash + 1);
+    return _wcsicmp(base.c_str(), L"libovravatar.dll") == 0;
+}
+
+// The helper loads libovravatar by the descriptor's ANSI name through LoadLibraryExA
+static HMODULE WINAPI DetourLoadLibraryExA(LPCSTR name, HANDLE file, DWORD flags)
+{
+    if (name && !selfDir.empty())
+    {
+        int n = MultiByteToWideChar(CP_ACP, 0, name, -1, nullptr, 0);
+        if (n > 0)
+        {
+            std::wstring wide(static_cast<size_t>(n) - 1, L'\0');
+            MultiByteToWideChar(CP_ACP, 0, name, -1, &wide[0], n);
+
+            if (IsLibovravatarPath(wide))
+            {
+                std::wstring avLib = selfDir + L"\\libovravatar.dll";
+                bool alreadyRedir = _wcsicmp(wide.c_str(), avLib.c_str()) == 0;
+                bool libPresent = GetFileAttributesW(avLib.c_str()) != INVALID_FILE_ATTRIBUTES;
+                if (!alreadyRedir && libPresent)
+                {
+                    LogLine("avdll: Home requested libovravatar.dll, loading " + NarrowUtf8(avLib));
+                    return LoadLibraryExW(avLib.c_str(), file, flags); // load the shipped library by its wide path
+                }
+
+                if (!libPresent)
+                {
+                    LogLine("avdll: The libovravatar.dll file was not found at: " + NarrowUtf8(avLib));
+                }
+            }
+        }
+    }
+
+    return GOrigLoadLibraryExA(name, file, flags);
+}
+
+static bool InstallAvDllRedirect()
+{
+    HMODULE k32 = GetModuleHandleW(L"kernel32.dll");
+    void* targetA = k32 ? reinterpret_cast<void*>(GetProcAddress(k32, "LoadLibraryExA")) : nullptr;
+    if (!targetA)
+    {
+        LogLine("avdll: LoadLibraryExA not found, shipped-DLL redirect not installed");
+        return false;
+    }
+
+    bool okA = MH_CreateHook(targetA, reinterpret_cast<void*>(&DetourLoadLibraryExA), reinterpret_cast<void**>(&GOrigLoadLibraryExA)) == MH_OK
+               && MH_EnableHook(targetA) == MH_OK;
+
+    if (!okA)
+    {
+        LogLine("avdll: LoadLibraryExA redirect hook install failed");
+        return false;
+    }
+
+    LogLine("avdll: LoadLibraryExA redirect armed for libovravatar.dll");
+    return true;
+}
+
 // True if the host process command line contains any of the given argument tokens (case-insensitive).
 // The command line is lowercased once, then each token is tested, so a set of args is one scan.
 static bool HasLaunchArg(std::initializer_list<const wchar_t*> tokens)
@@ -192,6 +260,11 @@ static DWORD WINAPI InitThread(LPVOID)
         }
     }
     LogLine("========== home2backend.dll loaded ==========");
+
+    // libovravatar.dll ships with the Meta Link bundle and subject change in future updates
+    // A known-working copy of it ships with the tool so avatar functions remain working
+    // Hook into the library load call to steer the Home app towards the tool's libovravatar.dll
+    InstallAvDllRedirect();
 
     // Feed the de-identified identity (userId/oculusId/displayName) from the preferences.json into the login spoof before the token hooks are armed.
     // Missing or unparseable prefs leave the neutral built-in defaults. The ResponseStore loads the same file itself for its owner_id/name substitution.
