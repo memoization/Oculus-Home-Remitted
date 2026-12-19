@@ -30,6 +30,6 @@ bool InstallShaCapPatch();   // clear SSSE3/SHA bits in OpenSSL's cached ia32cap
 bool InstallUgcSizePatch(const std::wstring& selfDir); // Links the UGC glb upload size limit to max_ugc_file_size value from the world_login template
 bool InstallVertsPromptPatch(); // NOP the Verts disconnect prompt so the offline "multiplayer connection failed" dialog never shows
 bool InstallAvatarSSLPatch(); // force libovravatar's own OpenSSL X509_verify_cert to succeed so avatar asset fetches trust the loopback
-void EnsureAvatarCacheJunction(const std::wstring& assetsDir); // junction the LibOVR SDK's temp avatar cache to store\avatar-assets
+void InstallAvatarCacheRedirect(const std::wstring& assetsDir); // redirect libovravatar's own cache reads to store\avatar-assets
 
 }
